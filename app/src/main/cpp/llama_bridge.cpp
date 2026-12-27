@@ -112,7 +112,7 @@ Java_com_abdullahforai_NativeLlm_generate(JNIEnv* env, jobject, jstring promptVa
     std::string output;
     const int maxTokens = std::max(1, std::min(256, static_cast<int>(maxTokensValue)));
     for (int i = 0; i < maxTokens; ++i) {
-        const llama_token token = llama_sampler_sample(sampler, g_context, -1);
+        llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 
         std::vector<char> piece(256);
@@ -125,7 +125,7 @@ Java_com_abdullahforai_NativeLlm_generate(JNIEnv* env, jobject, jstring promptVa
         }
         if (pieceSize > 0) output.append(piece.data(), static_cast<size_t>(pieceSize));
 
-        llama_batch next = llama_batch_get_one(const_cast<llama_token*>(&token), 1);
+        llama_batch next = llama_batch_get_one(&token, 1);
         if (llama_decode(g_context, next) != 0) break;
     }
 
