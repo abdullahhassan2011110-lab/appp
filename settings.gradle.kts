@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "FlashExperience"
+rootProject.name = "AbdullahForAI"
 include(":app")
