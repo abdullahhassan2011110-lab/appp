@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
         val file = File(path)
         if (!file.exists() || !file.name.endsWith(".gguf", true)) return
         worker.execute {
-            val result = if (NativeLlm.available) NativeLlm.loadModel(file.absolutePath, 1024) else "تعذر تشغيل مكتبة الذكاء الاصطناعي."
+            val result = if (NativeLlm.available) NativeLlm.loadModel(file.absolutePath, prefs.getInt("model_context_${file.name}", 1024)) else "تعذر تشغيل مكتبة الذكاء الاصطناعي."
             runOnUiThread {
                 modelReady = result == "LOADED"
                 if (!isFinishing) showChat()
@@ -216,9 +216,47 @@ class MainActivity : ComponentActivity() {
         val models = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".gguf", true) } ?: emptyList()
         if (models.isEmpty()) page.addView(label("لم تستورد أي نموذج بعد.", 13f, false))
         models.forEach { file ->
-            page.addView(textButton(file.name + " — تحميل") { loadModelFile(file) })
+            val modelRow = row()
+            modelRow.addView(textButton(file.name + " — تحميل") { loadModelFile(file) }, LinearLayout.LayoutParams(0, -2, 1f))
+            modelRow.addView(textButton("إعدادات") { showModelSettings(file) })
+            page.addView(modelRow)
         }
         page.addView(textButton("العودة للمحادثة") { showChat() })
+        setContentView(page)
+    }
+
+    private fun showModelSettings(file: File) {
+        val page = column()
+        page.setPadding(dp(20), dp(20), dp(20), dp(20))
+        page.setBackgroundColor(backgroundColor())
+        val contextKey = "model_context_${file.name}"
+        val tokenKey = "model_tokens_${file.name}"
+        val contextOptions = arrayOf("512", "768", "1024", "1536")
+        val tokenOptions = arrayOf("64", "128", "192", "256")
+        val contextValue = prefs.getInt(contextKey, 1024)
+        val tokenValue = prefs.getInt(tokenKey, 192)
+        page.addView(label("إعدادات النموذج", 22f, true))
+        page.addView(label(file.name, 13f, false))
+        page.addView(label("حجم السياق: $contextValue", 15f, true))
+        page.addView(textButton("تغيير حجم السياق") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("حجم السياق")
+                .setItems(contextOptions) { _, which ->
+                    prefs.edit().putInt(contextKey, contextOptions[which].toInt()).apply()
+                    showModelSettings(file)
+                }.show()
+        })
+        page.addView(label("أقصى طول للرد: $tokenValue token", 15f, true))
+        page.addView(textButton("تغيير طول الرد") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("أقصى طول للرد")
+                .setItems(tokenOptions) { _, which ->
+                    prefs.edit().putInt(tokenKey, tokenOptions[which].toInt()).apply()
+                    showModelSettings(file)
+                }.show()
+        })
+        page.addView(label("تغيير حجم السياق يحتاج إلى إعادة تحميل النموذج. طول الرد يُطبّق على الرسالة التالية.", 12f, false))
+        page.addView(textButton("العودة إلى مدير النماذج") { showModelManager() })
         setContentView(page)
     }
 
@@ -258,7 +296,7 @@ class MainActivity : ComponentActivity() {
         val waiting = addBubble("المساعد", "جارٍ التفكير...")
         worker.execute {
             val answer = try {
-                NativeLlm.generate(prompt, 192)
+                NativeLlm.generate(prompt, prefs.getInt("model_tokens_${prefs.getString("model_name", "")}", 192))
             } catch (_: Exception) {
                 "حدث خطأ أثناء تشغيل النموذج."
             }
