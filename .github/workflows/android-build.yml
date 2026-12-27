@@ -35,7 +35,7 @@ jobs:
       - name: Export Android NDK path
         run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/26.3.11579264" >> "$GITHUB_ENV"
       - name: Build debug APK with native engine
-        run: gradle --no-daemon --stacktrace assembleDebug
+        run: gradle --no-daemon --max-workers=2 --stacktrace assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
