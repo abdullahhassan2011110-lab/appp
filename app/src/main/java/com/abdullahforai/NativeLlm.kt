@@ -1,9 +1,6 @@
 package com.abdullahforai
 
-/**
- * JNI boundary for the llama.cpp runtime.
- * The native library is optional until its ABI build has passed on the target device.
- */
+/** JNI bridge to the on-device llama.cpp inference engine. */
 object NativeLlm {
     val available: Boolean by lazy {
         try {
@@ -18,5 +15,6 @@ object NativeLlm {
 
     external fun isAvailable(): Boolean
     external fun loadModel(path: String, contextSize: Int): String
+    external fun generate(prompt: String, maxTokens: Int): String
     external fun release()
 }
