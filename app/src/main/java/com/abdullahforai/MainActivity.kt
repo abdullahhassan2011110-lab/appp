@@ -2,59 +2,84 @@ package com.abdullahforai
 
 import android.app.Activity
 import android.content.Intent
+import android.database.Cursor
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.widget.*
 import androidx.activity.ComponentActivity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("abdullah_ai", MODE_PRIVATE) }
+    private val worker = Executors.newSingleThreadExecutor()
     private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
     private lateinit var messages: LinearLayout
     private lateinit var input: EditText
-    private var currentChatId = "default"
+    private lateinit var sendButton: Button
+    private var currentChatId = ""
     private var themeName = "داكن عصري"
+    private var modelReady = false
+    private var generating = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         themeName = prefs.getString("theme", "داكن عصري") ?: "داكن عصري"
+        currentChatId = prefs.getString("current_chat", null) ?: "c_${System.currentTimeMillis()}"
+        prefs.edit().putString("current_chat", currentChatId).apply()
         showChat()
+        autoLoadSavedModel()
+    }
+
+    private fun autoLoadSavedModel() {
+        val path = prefs.getString("model_path", null) ?: return
+        val file = File(path)
+        if (!file.exists() || !file.name.endsWith(".gguf", true)) return
+        worker.execute {
+            val result = if (NativeLlm.available) NativeLlm.loadModel(file.absolutePath, 1024) else "تعذر تشغيل مكتبة الذكاء الاصطناعي."
+            runOnUiThread {
+                modelReady = result == "LOADED"
+                if (!isFinishing) showChat()
+            }
+        }
     }
 
     private fun showChat() {
         root = column()
-        root.setPadding(dp(16), dp(12), dp(16), dp(12))
+        root.setPadding(dp(12), dp(10), dp(12), dp(10))
         root.setBackgroundColor(backgroundColor())
         setContentView(root)
 
         val header = row()
-        val menu = textButton("القائمة") { showDrawer() }
-        val title = label("Abdullah for AI", 20f, true)
-        val newChat = textButton("محادثة جديدة") { newChat() }
-        header.addView(menu)
-        header.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(newChat)
+        header.addView(textButton("القائمة") { showDrawer() })
+        header.addView(label("Abdullah for AI", 19f, true), LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(textButton("＋") { newChat() })
         root.addView(header)
+
+        val modelStatus = if (modelReady) {
+            "النموذج يعمل دون إنترنت"
+        } else {
+            "لا يوجد نموذج محمّل — افتح مدير النماذج"
+        }
+        root.addView(label(modelStatus, 12f, false))
 
         val scroll = ScrollView(this)
         messages = column()
-        messages.setPadding(0, dp(18), 0, dp(18))
+        messages.setPadding(0, dp(12), 0, dp(12))
         scroll.addView(messages)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         loadMessages()
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
 
         val composer = column()
-        composer.setPadding(0, dp(10), 0, 0)
+        composer.setPadding(0, dp(8), 0, 0)
         input = EditText(this).apply {
             hint = "اكتب رسالتك..."
             textSize = 16f
@@ -67,8 +92,9 @@ class MainActivity : ComponentActivity() {
         }
         composer.addView(input, LinearLayout.LayoutParams(-1, -2))
         val actions = row()
-        actions.addView(textButton("إرفاق ملف نصي") { chooseTextFile() })
-        actions.addView(textButton("إرسال") { sendMessage() })
+        actions.addView(textButton("النماذج") { showModelManager() })
+        sendButton = textButton("إرسال") { sendMessage() }
+        actions.addView(sendButton)
         composer.addView(actions)
         root.addView(composer)
     }
@@ -78,12 +104,61 @@ class MainActivity : ComponentActivity() {
         panel.setPadding(dp(22), dp(26), dp(22), dp(20))
         panel.setBackgroundColor(surfaceColor())
         panel.addView(label("Abdullah for AI", 23f, true))
-        panel.addView(label("مساحة العمل", 13f, false))
         panel.addView(textButton("محادثة جديدة") { newChat() })
-        panel.addView(textButton("المحادثات") { showChat() })
-        panel.addView(textButton("الإعدادات") { showSettings() })
-        panel.addView(textButton("إغلاق القائمة") { showChat() })
+        panel.addView(textButton("المحادثات") { showChats() })
+        panel.addView(textButton("مدير النماذج") { showModelManager() })
+        panel.addView(textButton("الإعدادات والمظهر") { showSettings() })
+        panel.addView(textButton("العودة للمحادثة") { showChat() })
         setContentView(panel)
+    }
+
+    private fun showChats() {
+        val page = column()
+        page.setPadding(dp(18), dp(18), dp(18), dp(18))
+        page.setBackgroundColor(backgroundColor())
+        page.addView(label("المحادثات المحفوظة", 22f, true))
+        val ids = prefs.all.keys.filter { it.startsWith("messages_") }
+            .map { it.removePrefix("messages_") }.sortedDescending()
+        if (ids.isEmpty()) page.addView(label("لا توجد محادثات محفوظة بعد.", 14f, false))
+        ids.forEach { id ->
+            val title = prefs.getString("title_$id", "محادثة") ?: "محادثة"
+            val item = row()
+            item.addView(textButton(title) {
+                currentChatId = id
+                prefs.edit().putString("current_chat", id).apply()
+                showChat()
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            item.addView(textButton("حذف") {
+                android.app.AlertDialog.Builder(this)
+                    .setMessage("حذف هذه المحادثة نهائيًا؟")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حذف") { _, _ ->
+                        prefs.edit().remove("messages_$id").remove("title_$id").apply()
+                        showChats()
+                    }.show()
+            })
+            page.addView(item)
+        }
+        page.addView(textButton("العودة") { showChat() })
+        setContentView(page)
+    }
+
+    private fun showModelManager() {
+        val page = column()
+        page.setPadding(dp(18), dp(18), dp(18), dp(18))
+        page.setBackgroundColor(backgroundColor())
+        page.addView(label("مدير النماذج", 22f, true))
+        page.addView(label("استورد ملف GGUF إلى مساحة التطبيق الخاصة، ثم حمّله للتشغيل المحلي. يُفضّل البدء بنموذج صغير مثل Qwen2.5 0.5B Instruct بصيغة Q4.", 13f, false))
+        page.addView(label(if (modelReady) "الحالة: نموذج محمّل" else "الحالة: لا يوجد نموذج محمّل", 14f, true))
+        page.addView(textButton("استيراد نموذج GGUF") { chooseModelFile() })
+        val dir = modelsDirectory()
+        val models = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".gguf", true) } ?: emptyList()
+        if (models.isEmpty()) page.addView(label("لم تستورد أي نموذج بعد.", 13f, false))
+        models.forEach { file ->
+            page.addView(textButton(file.name + " — تحميل") { loadModelFile(file) })
+        }
+        page.addView(textButton("العودة للمحادثة") { showChat() })
+        setContentView(page)
     }
 
     private fun showSettings() {
@@ -105,21 +180,62 @@ class MainActivity : ComponentActivity() {
 
     private fun sendMessage() {
         val text = input.text?.toString()?.trim().orEmpty()
-        if (text.isEmpty()) return
+        if (text.isEmpty() || generating) return
+        if (!modelReady) {
+            showNotice("حمّل نموذج GGUF أولًا من مدير النماذج.")
+            return
+        }
+
         appendMessage("user", text)
-        input.setText("")
         addBubble("أنت", text)
-        android.widget.Toast.makeText(
-            this,
-            "حُفظت الرسالة. محرك النموذج المحلي لم يُدمج بعد.",
-            android.widget.Toast.LENGTH_LONG
-        ).show()
+        input.setText("")
+        val prompt = buildPrompt()
+        generating = true
+        sendButton.isEnabled = false
+        val waiting = addBubble("المساعد", "جارٍ التفكير...")
+        worker.execute {
+            val answer = try {
+                NativeLlm.generate(prompt, 192)
+            } catch (_: Exception) {
+                "حدث خطأ أثناء تشغيل النموذج."
+            }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                messages.removeView(waiting)
+                generating = false
+                sendButton.isEnabled = true
+                if (answer.isNotBlank()) {
+                    appendMessage("assistant", answer)
+                    addBubble("المساعد", answer)
+                }
+            }
+        }
+    }
+
+    private fun buildPrompt(): String {
+        val data = messagesForCurrentChat()
+        val parts = StringBuilder()
+        parts.append("<|im_start|>system\nأنت مساعد عربي مفيد وواضح. أجب بدقة وباختصار مناسب، وصرّح عندما لا تعرف الإجابة.<|im_end|>\n")
+        val start = maxOf(0, data.length() - 6)
+        for (i in start until data.length()) {
+            val item = data.optJSONObject(i) ?: continue
+            val role = if (item.optString("role") == "assistant") "assistant" else "user"
+            val body = item.optString("text").take(650)
+            parts.append("<|im_start|>").append(role).append("\n")
+                .append(body).append("<|im_end|>\n")
+        }
+        parts.append("<|im_start|>assistant\n")
+        return parts.toString().take(9000)
     }
 
     private fun appendMessage(role: String, text: String) {
         val data = messagesForCurrentChat()
         data.put(JSONObject().put("role", role).put("text", text))
-        prefs.edit().putString("chat_$currentChatId", data.toString()).apply()
+        val editor = prefs.edit().putString("messages_$currentChatId", data.toString())
+        if (role == "user" && !prefs.contains("title_$currentChatId")) {
+            editor.putString("title_$currentChatId", text.take(32))
+        }
+        editor.apply()
     }
 
     private fun loadMessages() {
@@ -131,45 +247,102 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun messagesForCurrentChat(): JSONArray =
-        try { JSONArray(prefs.getString("chat_$currentChatId", "[]")) } catch (_: Exception) { JSONArray() }
+        try { JSONArray(prefs.getString("messages_$currentChatId", "[]")) } catch (_: Exception) { JSONArray() }
 
-    private fun addBubble(who: String, body: String) {
+    private fun addBubble(who: String, body: String): View {
         val card = column()
-        card.setPadding(dp(14), dp(10), dp(14), dp(10))
+        card.setPadding(dp(14), dp(9), dp(14), dp(9))
         card.setBackgroundColor(surfaceColor())
-        val heading = label(who, 13f, true)
-        val contentText = label(body, 16f, false)
-        card.addView(heading)
-        card.addView(contentText)
+        card.addView(label(who, 13f, true))
+        card.addView(label(body, 16f, false))
         val params = LinearLayout.LayoutParams(-1, -2)
-        params.bottomMargin = dp(10)
+        params.bottomMargin = dp(9)
         messages.addView(card, params)
+        return card
     }
 
     private fun newChat() {
-        currentChatId = "chat_" + System.currentTimeMillis()
+        currentChatId = "c_${System.currentTimeMillis()}"
+        prefs.edit().putString("current_chat", currentChatId).apply()
         showChat()
     }
 
-    private fun chooseTextFile() {
+    private fun modelsDirectory(): File = File(filesDir, "models").apply { mkdirs() }
+
+    private fun chooseModelFile() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "text/*"
+            type = "*/*"
         }
-        startActivityForResult(intent, 41)
+        startActivityForResult(intent, 42)
     }
 
-    @Deprecated("Legacy callback retained for Android 8 compatibility")
+    private fun loadModelFile(file: File) {
+        if (!file.exists() || !file.name.endsWith(".gguf", true)) {
+            showNotice("ملف النموذج غير صالح.")
+            return
+        }
+        showNotice("بدأ تحميل النموذج. قد يستغرق ذلك بعض الوقت حسب حجم الملف والهاتف.")
+        worker.execute {
+            val result = if (NativeLlm.available) NativeLlm.loadModel(file.absolutePath, 1024)
+                else "تعذر تحميل مكتبة التشغيل الأصلية."
+            runOnUiThread {
+                modelReady = result == "LOADED"
+                if (modelReady) {
+                    prefs.edit().putString("model_path", file.absolutePath).putString("model_name", file.name).apply()
+                    showChat()
+                    showNotice("تم تحميل النموذج بنجاح. يمكنك الآن المحادثة دون اتصال بالإنترنت.")
+                } else {
+                    showNotice(result)
+                }
+            }
+        }
+    }
+
+    private fun displayName(uri: Uri): String {
+        var name = "model.gguf"
+        val cursor: Cursor? = contentResolver.query(uri, null, null, null, null)
+        cursor?.use {
+            val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && it.moveToFirst()) name = it.getString(index) ?: name
+        }
+        return name
+    }
+
+    @Deprecated("Legacy callback supports Android 8.1")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 41 && resultCode == Activity.RESULT_OK) {
-            val uri: Uri = data?.data ?: return
+        if (resultCode != Activity.RESULT_OK) return
+        val uri = data?.data ?: return
+        if (requestCode == 41) {
             try {
                 val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 input.setText(text.take(12000))
                 input.setSelection(input.text.length)
             } catch (_: Exception) {
                 showNotice("تعذر قراءة الملف النصي.")
+            }
+        } else if (requestCode == 42) {
+            val name = displayName(uri)
+            if (!name.endsWith(".gguf", true)) {
+                showNotice("اختر ملفًا بامتداد .gguf.")
+                return
+            }
+            val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val target = File(modelsDirectory(), "${System.currentTimeMillis()}_$safeName")
+            worker.execute {
+                try {
+                    contentResolver.openInputStream(uri)?.use { source ->
+                        FileOutputStream(target).use { output -> source.copyTo(output, 1024 * 1024) }
+                    } ?: throw IllegalStateException("تعذر فتح الملف.")
+                    runOnUiThread {
+                        showModelManager()
+                        showNotice("اكتمل استيراد ملف النموذج. اضغط على اسمه لتحميله.")
+                    }
+                } catch (_: Exception) {
+                    target.delete()
+                    runOnUiThread { showNotice("فشل استيراد النموذج. تحقق من مساحة التخزين وسلامة الملف.") }
+                }
             }
         }
     }
@@ -182,14 +355,23 @@ class MainActivity : ComponentActivity() {
             .show()
     }
 
+    override fun onDestroy() {
+        if (NativeLlm.available) worker.execute { NativeLlm.release() }
+        worker.shutdown()
+        super.onDestroy()
+    }
+
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private fun row() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
     private fun label(value: String, size: Float, bold: Boolean) = TextView(this).apply {
         text = value
         textSize = size
         setTextColor(foregroundColor())
         if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        setPadding(dp(6), dp(9), dp(6), dp(9))
+        setPadding(dp(6), dp(8), dp(6), dp(8))
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG
     }
     private fun textButton(value: String, action: () -> Unit) = Button(this).apply {
