@@ -550,7 +550,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (NativeLlm.available) worker.execute { NativeLlm.release() }
+        if (modelReady && NativeLlm.available) worker.execute { NativeLlm.release() }
         worker.shutdown()
         super.onDestroy()
     }
