@@ -438,7 +438,7 @@ class MainActivity : ComponentActivity() {
         }
         showNotice("بدأ تحميل النموذج. قد يستغرق ذلك بعض الوقت حسب حجم الملف والهاتف.")
         worker.execute {
-            val result = if (NativeLlm.available) NativeLlm.loadModel(file.absolutePath, 1024)
+            val result = if (NativeLlm.available) NativeLlm.loadModel(file.absolutePath, prefs.getInt("model_context_${file.name}", 1024))
                 else "تعذر تحميل مكتبة التشغيل الأصلية."
             runOnUiThread {
                 modelReady = result == "LOADED"
