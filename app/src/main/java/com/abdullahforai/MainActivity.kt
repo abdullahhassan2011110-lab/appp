@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
@@ -36,8 +38,43 @@ class MainActivity : ComponentActivity() {
         prefs.edit().putString("current_chat", currentChatId).apply()
         chatStore.migrateLegacy(prefs)
         chatStore.ensureChat(currentChatId)
-        showChat()
-        autoLoadSavedModel()
+        showSplash()
+    }
+
+    private fun showSplash() {
+        val splash = column().apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(Color.rgb(15, 18, 25))
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_abdullah_logo)
+            contentDescription = "شعار Abdullah for AI"
+        }
+        splash.addView(logo, LinearLayout.LayoutParams(dp(112), dp(112)))
+        val name = TextView(this).apply {
+            text = "Abdullah for AI"
+            textSize = 25f
+            setTextColor(Color.rgb(238, 242, 248))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(6))
+        }
+        splash.addView(name)
+        val tagline = TextView(this).apply {
+            text = "ذكاء اصطناعي يعمل على جهازك"
+            textSize = 14f
+            setTextColor(Color.rgb(157, 172, 190))
+            gravity = Gravity.CENTER
+        }
+        splash.addView(tagline)
+        setContentView(splash)
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!isFinishing) {
+                showChat()
+                autoLoadSavedModel()
+            }
+        }, 750L)
     }
 
     private fun autoLoadSavedModel() {
