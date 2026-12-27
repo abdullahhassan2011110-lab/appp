@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     private var themeName = "داكن عصري"
     private var modelReady = false
     private var generating = false
+    private var chatVisible = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showChat() {
+        chatVisible = true
         root = column()
         root.setPadding(dp(12), dp(10), dp(12), dp(10))
         root.setBackgroundColor(backgroundColor())
@@ -95,12 +97,14 @@ class MainActivity : ComponentActivity() {
         actions.addView(textButton("ملف نصي") { chooseTextFile() })
         actions.addView(textButton("النماذج") { showModelManager() })
         sendButton = textButton("إرسال") { sendMessage() }
+        sendButton.isEnabled = !generating
         actions.addView(sendButton)
         composer.addView(actions)
         root.addView(composer)
     }
 
     private fun showDrawer() {
+        chatVisible = false
         val panel = column()
         panel.setPadding(dp(22), dp(26), dp(22), dp(20))
         panel.setBackgroundColor(surfaceColor())
@@ -116,6 +120,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showChats() {
+        chatVisible = false
         val page = column()
         page.setPadding(dp(18), dp(18), dp(18), dp(18))
         page.setBackgroundColor(backgroundColor())
@@ -163,6 +168,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showModelManager() {
+        chatVisible = false
         val page = column()
         page.setPadding(dp(18), dp(18), dp(18), dp(18))
         page.setBackgroundColor(backgroundColor())
@@ -181,6 +187,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showSettings() {
+        chatVisible = false
         val page = column()
         page.setPadding(dp(20), dp(20), dp(20), dp(20))
         page.setBackgroundColor(backgroundColor())
@@ -211,6 +218,7 @@ class MainActivity : ComponentActivity() {
         val prompt = buildPrompt()
         generating = true
         sendButton.isEnabled = false
+        val chatIdAtSend = currentChatId
         val waiting = addBubble("المساعد", "جارٍ التفكير...")
         worker.execute {
             val answer = try {
@@ -220,12 +228,17 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                messages.removeView(waiting)
+                val parent = waiting.parent as? LinearLayout
+                parent?.removeView(waiting)
                 generating = false
-                sendButton.isEnabled = true
-                if (answer.isNotBlank()) {
-                    appendMessage("assistant", answer)
-                    addBubble("المساعد", answer)
+                if (chatVisible && currentChatId == chatIdAtSend) {
+                    sendButton.isEnabled = true
+                    if (answer.isNotBlank()) {
+                        appendMessageForChat(chatIdAtSend, "assistant", answer)
+                        addBubble("المساعد", answer)
+                    }
+                } else if (chatVisible) {
+                    sendButton.isEnabled = true
                 }
             }
         }
@@ -270,11 +283,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun appendMessage(role: String, text: String) {
-        val data = messagesForCurrentChat()
+        appendMessageForChat(currentChatId, role, text)
+    }
+
+    private fun appendMessageForChat(chatId: String, role: String, text: String) {
+        val data = try {
+            JSONArray(prefs.getString("messages_$chatId", "[]"))
+        } catch (_: Exception) {
+            JSONArray()
+        }
         data.put(JSONObject().put("role", role).put("text", text))
-        val editor = prefs.edit().putString("messages_$currentChatId", data.toString())
-        if (role == "user" && !prefs.contains("title_$currentChatId")) {
-            editor.putString("title_$currentChatId", text.take(32))
+        val editor = prefs.edit().putString("messages_$chatId", data.toString())
+        if (role == "user" && !prefs.contains("title_$chatId")) {
+            editor.putString("title_$chatId", text.take(32))
         }
         editor.apply()
     }
