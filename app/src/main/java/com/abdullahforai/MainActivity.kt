@@ -220,10 +220,36 @@ class MainActivity : ComponentActivity() {
             val modelRow = row()
             modelRow.addView(textButton(file.name + " — تحميل") { loadModelFile(file) }, LinearLayout.LayoutParams(0, -2, 1f))
             modelRow.addView(textButton("إعدادات") { showModelSettings(file) })
+            modelRow.addView(textButton("حذف") { confirmDeleteModel(file) })
             page.addView(modelRow)
         }
         page.addView(textButton("العودة للمحادثة") { showChat() })
         setContentView(page)
+    }
+
+    private fun confirmDeleteModel(file: File) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("حذف النموذج")
+            .setMessage("سيُحذف الملف من مساحة التطبيق لتوفير التخزين. لا يمكن التراجع عن ذلك.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حذف") { _, _ ->
+                val isLoaded = prefs.getString("model_path", null) == file.absolutePath
+                worker.execute {
+                    if (isLoaded && NativeLlm.available) NativeLlm.release()
+                    val deleted = !file.exists() || file.delete()
+                    runOnUiThread {
+                        if (deleted && isLoaded) {
+                            modelReady = false
+                            prefs.edit().remove("model_path").remove("model_name").apply()
+                            showChat()
+                        } else {
+                            showModelManager()
+                        }
+                        showNotice(if (deleted) "تم حذف ملف النموذج." else "تعذر حذف الملف. أغلق أي تطبيق يستخدمه ثم حاول مجددًا.")
+                    }
+                }
+            }
+            .show()
     }
 
     private fun showModelSettings(file: File) {
