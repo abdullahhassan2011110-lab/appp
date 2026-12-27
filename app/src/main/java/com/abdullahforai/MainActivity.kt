@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -82,9 +81,6 @@ class MainActivity : ComponentActivity() {
         panel.addView(label("مساحة العمل", 13f, false))
         panel.addView(textButton("محادثة جديدة") { newChat() })
         panel.addView(textButton("المحادثات") { showChat() })
-        panel.addView(textButton("إدارة النماذج") { showNotice("مدير النماذج قيد التجهيز؛ لن يظهر خيار غير مكتمل.") })
-        panel.addView(textButton("الملفات والنتائج") { showNotice("سيظهر هذا القسم عند اكتمال مدير الملفات.") })
-        panel.addView(textButton("المكونات الإضافية") { showNotice("نظام المكونات الإضافية ضمن مرحلة التطوير.") })
         panel.addView(textButton("الإعدادات") { showSettings() })
         panel.addView(textButton("إغلاق القائمة") { showChat() })
         setContentView(panel)
@@ -113,7 +109,11 @@ class MainActivity : ComponentActivity() {
         appendMessage("user", text)
         input.setText("")
         addBubble("أنت", text)
-        addBubble("النظام", "تم حفظ رسالتك. محرك النموذج المحلي لم يُدمج بعد، لذلك لن أختلق إجابة على أنها من الذكاء الاصطناعي.")
+        android.widget.Toast.makeText(
+            this,
+            "حُفظت الرسالة. محرك النموذج المحلي لم يُدمج بعد.",
+            android.widget.Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun appendMessage(role: String, text: String) {
