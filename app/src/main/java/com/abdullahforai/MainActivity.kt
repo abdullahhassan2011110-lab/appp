@@ -234,7 +234,12 @@ class MainActivity : ComponentActivity() {
     private fun buildPrompt(): String {
         val data = messagesForCurrentChat()
         val parts = StringBuilder()
-        parts.append("<|im_start|>system\nأنت مساعد عربي مفيد وواضح. أجب بدقة وباختصار مناسب، وصرّح عندما لا تعرف الإجابة.<|im_end|>\n")
+        val summary = prefs.getString("summary_$currentChatId", "")?.trim().orEmpty()
+        val instructions = prefs.getString("instructions_$currentChatId", "")?.trim().orEmpty()
+        parts.append("<|im_start|>system\\nأنت مساعد عربي مفيد وواضح. أجب بدقة وباختصار مناسب، وصرّح عندما لا تعرف الإجابة.\\n")
+        if (summary.isNotEmpty()) parts.append("ملخص السياق: ").append(summary.take(700)).append("\\n")
+        if (instructions.isNotEmpty()) parts.append("تعليمات المحادثة: ").append(instructions.take(400)).append("\\n")
+        parts.append("<|im_end|>\\n")
         val start = maxOf(0, data.length() - 4)
         for (i in start until data.length()) {
             val item = data.optJSONObject(i) ?: continue
