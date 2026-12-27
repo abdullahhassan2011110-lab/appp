@@ -11,11 +11,22 @@ android {
         applicationId = "com.abdullahforai"
         minSdk = 23
         targetSdk = 28
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = 2
+        versionName = "0.3.0"
+
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+
         externalNativeBuild {
-            cmake { cppFlags += listOf("-std=c++17", "-O2") }
+            cmake {
+                cppFlags += listOf("-std=c++17", "-O2")
+                arguments += listOf(
+                    "-DANDROID_PLATFORM=android-23",
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_OPENMP=OFF",
+                    "-DGGML_LLAMAFILE=OFF",
+                    "-DLLAMA_OPENSSL=OFF"
+                )
+            }
         }
     }
 
@@ -31,6 +42,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 dependencies {
