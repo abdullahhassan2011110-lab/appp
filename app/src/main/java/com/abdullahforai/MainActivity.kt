@@ -387,14 +387,14 @@ class MainActivity : ComponentActivity() {
         val parts = StringBuilder()
         val summary = chatStore.summary(currentChatId).trim()
         val instructions = chatStore.instructions(currentChatId).trim()
-        parts.append("<|im_start|>system\\nأنت مساعد عربي مفيد وواضح. أجب بدقة وباختصار مناسب، وصرّح عندما لا تعرف الإجابة.\\n")
-        if (summary.isNotEmpty()) parts.append("ملخص السياق: ").append(summary.take(700)).append("\\n")
+        parts.append("<|im_start|>system\nأنت مساعد عربي مفيد وواضح. أجب بدقة وباختصار مناسب، وصرّح عندما لا تعرف الإجابة.\n")
+        if (summary.isNotEmpty()) parts.append("ملخص السياق: ").append(summary.take(700)).append("\n")
         if (instructions.isNotEmpty()) parts.append("تعليمات المحادثة: ").append(instructions.take(400)).append("\\n")
-        parts.append("<|im_end|>\\n")
+        parts.append("<|im_end|>\n")
         for (item in data) {
             val role = if (item.role == "assistant") "assistant" else "user"
             parts.append("<|im_start|>").append(role).append("\\n")
-                .append(item.text.take(450)).append("<|im_end|>\\n")
+                .append(item.text.take(450)).append("<|im_end|>\n")
         }
         parts.append("<|im_start|>assistant\n")
         return parts.toString().take(4200)
