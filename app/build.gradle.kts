@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.example.flashexperience"
+    namespace = "com.abdullahforai"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.flashexperience"
+        applicationId = "com.abdullahforai"
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 28
         versionCode = 1
-        versionName = "1.0"
+        versionName = "0.1.0"
     }
 
     compileOptions {
