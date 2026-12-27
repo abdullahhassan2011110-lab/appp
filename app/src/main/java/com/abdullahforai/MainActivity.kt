@@ -238,13 +238,11 @@ class MainActivity : ComponentActivity() {
                     if (isLoaded && NativeLlm.available) NativeLlm.release()
                     val deleted = !file.exists() || file.delete()
                     runOnUiThread {
-                        if (deleted && isLoaded) {
+                        if (isLoaded) {
                             modelReady = false
                             prefs.edit().remove("model_path").remove("model_name").apply()
-                            showChat()
-                        } else {
-                            showModelManager()
                         }
+                        if (deleted && isLoaded) showChat() else showModelManager()
                         showNotice(if (deleted) "تم حذف ملف النموذج." else "تعذر حذف الملف. أغلق أي تطبيق يستخدمه ثم حاول مجددًا.")
                     }
                 }
@@ -323,7 +321,9 @@ class MainActivity : ComponentActivity() {
         val waiting = addBubble("المساعد", "جارٍ التفكير...")
         worker.execute {
             val answer = try {
-                NativeLlm.generate(prompt, prefs.getInt("model_tokens_${prefs.getString("model_name", "")}", 192))
+                val activeModelName = prefs.getString("model_name", "") ?: ""
+                val maxTokens = prefs.getInt("model_tokens_$activeModelName", 192)
+                NativeLlm.generate(prompt, maxTokens)
             } catch (_: Exception) {
                 "حدث خطأ أثناء تشغيل النموذج."
             }
