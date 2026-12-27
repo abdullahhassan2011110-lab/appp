@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
         panel.addView(textButton("ملخص المحادثة") { editChatField("summary", "ملخص المحادثة", "اكتب ملخصًا للسياق المهم الذي تريد من النموذج تذكره.") })
         panel.addView(textButton("تعليمات هذه المحادثة") { editChatField("instructions", "تعليمات المحادثة", "اكتب تعليمات خاصة بهذه المحادثة.") })
         panel.addView(textButton("مدير النماذج") { showModelManager() })
+        panel.addView(textButton("المكونات الإضافية") { showPlugins() })
         panel.addView(textButton("الإعدادات والمظهر") { showSettings() })
         panel.addView(textButton("العودة للمحادثة") { showChat() })
         setContentView(panel)
@@ -294,6 +295,30 @@ class MainActivity : ComponentActivity() {
         })
         page.addView(label("تغيير حجم السياق يحتاج إلى إعادة تحميل النموذج. طول الرد يُطبّق على الرسالة التالية.", 12f, false))
         page.addView(textButton("العودة إلى مدير النماذج") { showModelManager() })
+        setContentView(page)
+    }
+
+    private fun showPlugins() {
+        chatVisible = false
+        val page = column()
+        page.setPadding(dp(18), dp(18), dp(18), dp(18))
+        page.setBackgroundColor(backgroundColor())
+        page.addView(label("المكونات الإضافية", 22f, true))
+        page.addView(label("المكونات المدمجة المتاحة في هذا الإصدار", 14f, false))
+        page.addView(label("إدارة النماذج المحلية", 16f, true))
+        page.addView(label("استيراد نماذج GGUF وتحميلها وإدارة إعداداتها.", 12f, false))
+        page.addView(textButton("فتح مدير النماذج") { showModelManager() })
+        page.addView(label("قارئ الملفات النصية", 16f, true))
+        page.addView(label("إدراج محتوى ملف نصي في مربع كتابة المحادثة.", 12f, false))
+        page.addView(textButton("اختيار ملف نصي") {
+            showChat()
+            chooseTextFile()
+        })
+        page.addView(label("إدارة المحادثات", 16f, true))
+        page.addView(label("فتح المحادثات المحفوظة وإعادة تسميتها وتثبيتها وحذفها.", 12f, false))
+        page.addView(textButton("فتح المحادثات") { showChats() })
+        page.addView(label("الإضافات الخارجية القابلة للاستيراد ستُضاف في إصدار لاحق بعد وضع واجهة آمنة ومستقرة لها.", 12f, false))
+        page.addView(textButton("العودة للمحادثة") { showChat() })
         setContentView(page)
     }
 
