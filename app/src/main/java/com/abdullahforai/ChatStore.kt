@@ -62,8 +62,8 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "abdullah_conversa
                 put("updated_at", System.currentTimeMillis())
             }
             if (role == "user") {
-                db.rawQuery("SELECT COUNT(*) FROM messages WHERE chat_id=?", arrayOf(chatId)).use { cursor ->
-                    if (cursor.moveToFirst() && cursor.getInt(0) == 1) {
+                db.rawQuery("SELECT COUNT(*), (SELECT title FROM chats WHERE id=?) FROM messages WHERE chat_id=?", arrayOf(chatId, chatId)).use { cursor ->
+                    if (cursor.moveToFirst() && cursor.getInt(0) == 1 && cursor.getString(1) == "محادثة جديدة") {
                         update.put("title", text.take(48))
                     }
                 }
