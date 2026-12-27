@@ -212,6 +212,18 @@ class MainActivity : ComponentActivity() {
         page.addView(label("مدير النماذج", 22f, true))
         page.addView(label("استورد ملف GGUF إلى مساحة التطبيق الخاصة، ثم حمّله للتشغيل المحلي. يُفضّل البدء بنموذج صغير مثل Qwen2.5 0.5B Instruct بصيغة Q4.", 13f, false))
         page.addView(label(if (modelReady) "الحالة: نموذج محمّل" else "الحالة: لا يوجد نموذج محمّل", 14f, true))
+        if (modelReady) {
+            page.addView(textButton("إيقاف النموذج وتحرير الذاكرة") {
+                worker.execute {
+                    if (NativeLlm.available) NativeLlm.release()
+                    runOnUiThread {
+                        modelReady = false
+                        showModelManager()
+                        showNotice("تم إيقاف النموذج وتحرير ذاكرة التشغيل. يمكنك تحميله مرة أخرى.")
+                    }
+                }
+            })
+        }
         page.addView(textButton("استيراد نموذج GGUF") { chooseModelFile() })
         val dir = modelsDirectory()
         val models = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".gguf", true) } ?: emptyList()
