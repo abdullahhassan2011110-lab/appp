@@ -107,6 +107,8 @@ class MainActivity : ComponentActivity() {
         panel.addView(label("Abdullah for AI", 23f, true))
         panel.addView(textButton("محادثة جديدة") { newChat() })
         panel.addView(textButton("المحادثات") { showChats() })
+        panel.addView(textButton("ملخص المحادثة") { editChatField("summary", "ملخص المحادثة", "اكتب ملخصًا للسياق المهم الذي تريد من النموذج تذكره.") })
+        panel.addView(textButton("تعليمات هذه المحادثة") { editChatField("instructions", "تعليمات المحادثة", "اكتب تعليمات خاصة بهذه المحادثة.") })
         panel.addView(textButton("مدير النماذج") { showModelManager() })
         panel.addView(textButton("الإعدادات والمظهر") { showSettings() })
         panel.addView(textButton("العودة للمحادثة") { showChat() })
@@ -119,7 +121,8 @@ class MainActivity : ComponentActivity() {
         page.setBackgroundColor(backgroundColor())
         page.addView(label("المحادثات المحفوظة", 22f, true))
         val ids = prefs.all.keys.filter { it.startsWith("messages_") }
-            .map { it.removePrefix("messages_") }.sortedDescending()
+            .map { it.removePrefix("messages_") }
+            .sortedWith(compareByDescending<String> { prefs.getBoolean("pinned_$it", false) }.thenByDescending { it })
         if (ids.isEmpty()) page.addView(label("لا توجد محادثات محفوظة بعد.", 14f, false))
         ids.forEach { id ->
             val title = prefs.getString("title_$id", "محادثة") ?: "محادثة"
@@ -129,12 +132,27 @@ class MainActivity : ComponentActivity() {
                 prefs.edit().putString("current_chat", id).apply()
                 showChat()
             }, LinearLayout.LayoutParams(0, -2, 1f))
+            val pinned = prefs.getBoolean("pinned_$id", false)
+            item.addView(textButton(if (pinned) "مثبّت" else "تثبيت") {
+                prefs.edit().putBoolean("pinned_$id", !pinned).apply()
+                showChats()
+            })
+            item.addView(textButton("تسمية") {
+                val editor = EditText(this).apply { setText(title) }
+                android.app.AlertDialog.Builder(this).setTitle("إعادة تسمية المحادثة").setView(editor)
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("حفظ") { _, _ ->
+                        val newTitle = editor.text.toString().trim()
+                        if (newTitle.isNotEmpty()) prefs.edit().putString("title_$id", newTitle.take(48)).apply()
+                        showChats()
+                    }.show()
+            })
             item.addView(textButton("حذف") {
                 android.app.AlertDialog.Builder(this)
                     .setMessage("حذف هذه المحادثة نهائيًا؟")
                     .setNegativeButton("إلغاء", null)
                     .setPositiveButton("حذف") { _, _ ->
-                        prefs.edit().remove("messages_$id").remove("title_$id").apply()
+                        prefs.edit().remove("messages_$id").remove("title_$id").remove("pinned_$id").remove("summary_$id").remove("instructions_$id").apply()
                         showChats()
                     }.show()
             })
@@ -227,6 +245,23 @@ class MainActivity : ComponentActivity() {
         }
         parts.append("<|im_start|>assistant\n")
         return parts.toString().take(4200)
+    }
+
+    private fun editChatField(key: String, title: String, hintText: String) {
+        val editor = EditText(this).apply {
+            hint = hintText
+            minLines = 4
+            gravity = Gravity.TOP
+            setText(prefs.getString("${key}_$currentChatId", ""))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(editor)
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("حفظ") { _, _ ->
+                prefs.edit().putString("${key}_$currentChatId", editor.text.toString().trim()).apply()
+            }
+            .show()
     }
 
     private fun appendMessage(role: String, text: String) {
