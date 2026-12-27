@@ -11,6 +11,7 @@ std::mutex g_mutex;
 std::once_flag g_backend_once;
 llama_model* g_model = nullptr;
 llama_context* g_context = nullptr;
+uint32_t g_context_size = 0;
 
 void releaseLocked() {
     if (g_context) {
@@ -21,6 +22,7 @@ void releaseLocked() {
         llama_model_free(g_model);
         g_model = nullptr;
     }
+    g_context_size = 0;
 }
 
 std::string fromJava(JNIEnv* env, jstring value) {
@@ -57,8 +59,8 @@ Java_com_abdullahforai_NativeLlm_loadModel(JNIEnv* env, jobject, jstring path, j
     llama_context_params contextParams = llama_context_default_params();
     const int safeContext = std::max(512, std::min(2048, static_cast<int>(contextSize)));
     contextParams.n_ctx = static_cast<uint32_t>(safeContext);
-    contextParams.n_batch = 128;
-    contextParams.n_ubatch = 128;
+    contextParams.n_batch = static_cast<uint32_t>(safeContext);
+    contextParams.n_ubatch = static_cast<uint32_t>(std::min(128, safeContext));
     contextParams.n_threads = 2;
     contextParams.n_threads_batch = 2;
     g_context = llama_init_from_model(g_model, contextParams);
@@ -67,6 +69,7 @@ Java_com_abdullahforai_NativeLlm_loadModel(JNIEnv* env, jobject, jstring path, j
         releaseLocked();
         return env->NewStringUTF("تم فتح النموذج لكن تعذر إنشاء مساحة التشغيل. قد تكون الذاكرة غير كافية.");
     }
+    g_context_size = static_cast<uint32_t>(safeContext);
     return env->NewStringUTF("LOADED");
 }
 
@@ -97,7 +100,13 @@ Java_com_abdullahforai_NativeLlm_generate(JNIEnv* env, jobject, jstring promptVa
         return env->NewStringUTF("نص المحادثة طويل جدًا أو غير صالح لهذا النموذج.");
     }
 
-    llama_batch batch = llama_batch_get_one(tokens.data(), tokenCount);
+    const int maxTokens = std::max(1, std::min(256, static_cast<int>(maxTokensValue)));
+    const int promptCapacity = std::max(1, static_cast<int>(g_context_size) - maxTokens - 8);
+    if (tokenCount > promptCapacity) {
+        tokens.erase(tokens.begin(), tokens.begin() + (tokenCount - promptCapacity));
+    }
+
+    llama_batch batch = llama_batch_get_one(tokens.data(), static_cast<int32_t>(tokens.size()));
     if (llama_decode(g_context, batch) != 0) {
         return env->NewStringUTF("تعذر معالجة نص المحادثة. جرّب تقليل طول المحادثة.");
     }
@@ -110,7 +119,6 @@ Java_com_abdullahforai_NativeLlm_generate(JNIEnv* env, jobject, jstring promptVa
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string output;
-    const int maxTokens = std::max(1, std::min(256, static_cast<int>(maxTokensValue)));
     for (int i = 0; i < maxTokens; ++i) {
         llama_token token = llama_sampler_sample(sampler, g_context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
