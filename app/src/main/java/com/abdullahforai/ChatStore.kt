@@ -35,6 +35,11 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "abdullah_conversa
         db.execSQL("CREATE INDEX idx_messages_chat_id ON messages(chat_id, id)")
     }
 
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     fun ensureChat(id: String) {
