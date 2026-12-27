@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
         }
         composer.addView(input, LinearLayout.LayoutParams(-1, -2))
         val actions = row()
+        actions.addView(textButton("ملف نصي") { chooseTextFile() })
         actions.addView(textButton("النماذج") { showModelManager() })
         sendButton = textButton("إرسال") { sendMessage() }
         actions.addView(sendButton)
@@ -216,16 +217,16 @@ class MainActivity : ComponentActivity() {
         val data = messagesForCurrentChat()
         val parts = StringBuilder()
         parts.append("<|im_start|>system\nأنت مساعد عربي مفيد وواضح. أجب بدقة وباختصار مناسب، وصرّح عندما لا تعرف الإجابة.<|im_end|>\n")
-        val start = maxOf(0, data.length() - 6)
+        val start = maxOf(0, data.length() - 4)
         for (i in start until data.length()) {
             val item = data.optJSONObject(i) ?: continue
             val role = if (item.optString("role") == "assistant") "assistant" else "user"
-            val body = item.optString("text").take(650)
+            val body = item.optString("text").take(450)
             parts.append("<|im_start|>").append(role).append("\n")
                 .append(body).append("<|im_end|>\n")
         }
         parts.append("<|im_start|>assistant\n")
-        return parts.toString().take(9000)
+        return parts.toString().take(4200)
     }
 
     private fun appendMessage(role: String, text: String) {
@@ -268,6 +269,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun modelsDirectory(): File = File(filesDir, "models").apply { mkdirs() }
+
+    private fun chooseTextFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/*"
+        }
+        startActivityForResult(intent, 41)
+    }
 
     private fun chooseModelFile() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
