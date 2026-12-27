@@ -15,6 +15,7 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
@@ -462,6 +463,9 @@ class MainActivity : ComponentActivity() {
                     contentResolver.openInputStream(uri)?.use { source ->
                         FileOutputStream(target).use { output -> source.copyTo(output, 1024 * 1024) }
                     } ?: throw IllegalStateException("تعذر فتح الملف.")
+                    val magic = ByteArray(4)
+                    val validGguf = FileInputStream(target).use { it.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46)) }
+                    if (!validGguf) throw IllegalArgumentException("الملف ليس بصيغة GGUF صحيحة.")
                     runOnUiThread {
                         showModelManager()
                         showNotice("اكتمل استيراد ملف النموذج. اضغط على اسمه لتحميله.")
