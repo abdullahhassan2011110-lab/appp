@@ -332,12 +332,12 @@ class MainActivity : ComponentActivity() {
                 val parent = waiting.parent as? LinearLayout
                 parent?.removeView(waiting)
                 generating = false
+                if (answer.isNotBlank()) {
+                    appendMessageForChat(chatIdAtSend, "assistant", answer)
+                }
                 if (chatVisible && currentChatId == chatIdAtSend) {
                     sendButton.isEnabled = true
-                    if (answer.isNotBlank()) {
-                        appendMessageForChat(chatIdAtSend, "assistant", answer)
-                        addBubble("المساعد", answer)
-                    }
+                    if (answer.isNotBlank()) addBubble("المساعد", answer)
                 } else if (chatVisible) {
                     sendButton.isEnabled = true
                 }
