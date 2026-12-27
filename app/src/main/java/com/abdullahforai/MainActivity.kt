@@ -11,14 +11,13 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.ComponentActivity
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("abdullah_ai", MODE_PRIVATE) }
+    private val chatStore by lazy { ChatStore(this) }
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var root: LinearLayout
     private lateinit var messages: LinearLayout
@@ -35,6 +34,8 @@ class MainActivity : ComponentActivity() {
         themeName = prefs.getString("theme", "داكن عصري") ?: "داكن عصري"
         currentChatId = prefs.getString("current_chat", null) ?: "c_${System.currentTimeMillis()}"
         prefs.edit().putString("current_chat", currentChatId).apply()
+        chatStore.migrateLegacy(prefs)
+        chatStore.ensureChat(currentChatId)
         showChat()
         autoLoadSavedModel()
     }
@@ -125,21 +126,19 @@ class MainActivity : ComponentActivity() {
         page.setPadding(dp(18), dp(18), dp(18), dp(18))
         page.setBackgroundColor(backgroundColor())
         page.addView(label("المحادثات المحفوظة", 22f, true))
-        val ids = prefs.all.keys.filter { it.startsWith("messages_") }
-            .map { it.removePrefix("messages_") }
-            .sortedWith(compareByDescending<String> { prefs.getBoolean("pinned_$it", false) }.thenByDescending { it })
-        if (ids.isEmpty()) page.addView(label("لا توجد محادثات محفوظة بعد.", 14f, false))
-        ids.forEach { id ->
-            val title = prefs.getString("title_$id", "محادثة") ?: "محادثة"
+        val chats = chatStore.chats()
+        if (chats.isEmpty()) page.addView(label("لا توجد محادثات محفوظة بعد.", 14f, false))
+        chats.forEach { chat ->
+            val id = chat.id
+            val title = chat.title
             val item = row()
             item.addView(textButton(title) {
                 currentChatId = id
                 prefs.edit().putString("current_chat", id).apply()
                 showChat()
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            val pinned = prefs.getBoolean("pinned_$id", false)
-            item.addView(textButton(if (pinned) "مثبّت" else "تثبيت") {
-                prefs.edit().putBoolean("pinned_$id", !pinned).apply()
+            item.addView(textButton(if (chat.pinned) "مثبّت" else "تثبيت") {
+                chatStore.setPinned(id, !chat.pinned)
                 showChats()
             })
             item.addView(textButton("تسمية") {
@@ -148,7 +147,7 @@ class MainActivity : ComponentActivity() {
                     .setNegativeButton("إلغاء", null)
                     .setPositiveButton("حفظ") { _, _ ->
                         val newTitle = editor.text.toString().trim()
-                        if (newTitle.isNotEmpty()) prefs.edit().putString("title_$id", newTitle.take(48)).apply()
+                        if (newTitle.isNotEmpty()) chatStore.rename(id, newTitle)
                         showChats()
                     }.show()
             })
@@ -157,8 +156,8 @@ class MainActivity : ComponentActivity() {
                     .setMessage("حذف هذه المحادثة نهائيًا؟")
                     .setNegativeButton("إلغاء", null)
                     .setPositiveButton("حذف") { _, _ ->
-                        prefs.edit().remove("messages_$id").remove("title_$id").remove("pinned_$id").remove("summary_$id").remove("instructions_$id").apply()
-                        showChats()
+                        chatStore.delete(id)
+                        if (currentChatId == id) newChat() else showChats()
                     }.show()
             })
             page.addView(item)
@@ -245,21 +244,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildPrompt(): String {
-        val data = messagesForCurrentChat()
+        val data = chatStore.messages(currentChatId, 4)
         val parts = StringBuilder()
-        val summary = prefs.getString("summary_$currentChatId", "")?.trim().orEmpty()
-        val instructions = prefs.getString("instructions_$currentChatId", "")?.trim().orEmpty()
+        val summary = chatStore.summary(currentChatId).trim()
+        val instructions = chatStore.instructions(currentChatId).trim()
         parts.append("<|im_start|>system\\nأنت مساعد عربي مفيد وواضح. أجب بدقة وباختصار مناسب، وصرّح عندما لا تعرف الإجابة.\\n")
         if (summary.isNotEmpty()) parts.append("ملخص السياق: ").append(summary.take(700)).append("\\n")
         if (instructions.isNotEmpty()) parts.append("تعليمات المحادثة: ").append(instructions.take(400)).append("\\n")
         parts.append("<|im_end|>\\n")
-        val start = maxOf(0, data.length() - 4)
-        for (i in start until data.length()) {
-            val item = data.optJSONObject(i) ?: continue
-            val role = if (item.optString("role") == "assistant") "assistant" else "user"
-            val body = item.optString("text").take(450)
-            parts.append("<|im_start|>").append(role).append("\n")
-                .append(body).append("<|im_end|>\n")
+        for (item in data) {
+            val role = if (item.role == "assistant") "assistant" else "user"
+            parts.append("<|im_start|>").append(role).append("\\n")
+                .append(item.text.take(450)).append("<|im_end|>\\n")
         }
         parts.append("<|im_start|>assistant\n")
         return parts.toString().take(4200)
@@ -270,14 +266,14 @@ class MainActivity : ComponentActivity() {
             hint = hintText
             minLines = 4
             gravity = Gravity.TOP
-            setText(prefs.getString("${key}_$currentChatId", ""))
+            setText(if (key == "summary") chatStore.summary(currentChatId) else chatStore.instructions(currentChatId))
         }
         android.app.AlertDialog.Builder(this)
             .setTitle(title)
             .setView(editor)
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حفظ") { _, _ ->
-                prefs.edit().putString("${key}_$currentChatId", editor.text.toString().trim()).apply()
+                if (key == "summary") chatStore.setSummary(currentChatId, editor.text.toString().trim()) else chatStore.setInstructions(currentChatId, editor.text.toString().trim())
             }
             .show()
     }
@@ -287,29 +283,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun appendMessageForChat(chatId: String, role: String, text: String) {
-        val data = try {
-            JSONArray(prefs.getString("messages_$chatId", "[]"))
-        } catch (_: Exception) {
-            JSONArray()
-        }
-        data.put(JSONObject().put("role", role).put("text", text))
-        val editor = prefs.edit().putString("messages_$chatId", data.toString())
-        if (role == "user" && !prefs.contains("title_$chatId")) {
-            editor.putString("title_$chatId", text.take(32))
-        }
-        editor.apply()
+        chatStore.append(chatId, role, text)
     }
 
     private fun loadMessages() {
-        val data = messagesForCurrentChat()
-        for (i in 0 until data.length()) {
-            val item = data.optJSONObject(i) ?: continue
-            addBubble(if (item.optString("role") == "user") "أنت" else "المساعد", item.optString("text"))
+        chatStore.messages(currentChatId).forEach { item ->
+            addBubble(if (item.role == "user") "أنت" else "المساعد", item.text)
         }
     }
-
-    private fun messagesForCurrentChat(): JSONArray =
-        try { JSONArray(prefs.getString("messages_$currentChatId", "[]")) } catch (_: Exception) { JSONArray() }
 
     private fun addBubble(who: String, body: String): View {
         val card = column()
@@ -325,6 +306,7 @@ class MainActivity : ComponentActivity() {
 
     private fun newChat() {
         currentChatId = "c_${System.currentTimeMillis()}"
+        chatStore.ensureChat(currentChatId)
         prefs.edit().putString("current_chat", currentChatId).apply()
         showChat()
     }
