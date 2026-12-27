@@ -151,17 +151,17 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "abdullah_conversa
         for (key in keys) {
             val chatId = key.removePrefix("messages_")
             ensureChat(chatId)
-            val title = preferences.getString("title_$chatId", null)
-            if (!title.isNullOrBlank()) rename(chatId, title)
-            setPinned(chatId, preferences.getBoolean("pinned_$chatId", false))
-            setSummary(chatId, preferences.getString("summary_$chatId", "") ?: "")
-            setInstructions(chatId, preferences.getString("instructions_$chatId", "") ?: "")
             val array = try { JSONArray(preferences.getString(key, "[]")) } catch (_: Exception) { JSONArray() }
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val role = item.optString("role", "user")
                 if (role == "user" || role == "assistant") append(chatId, role, item.optString("text"))
             }
+            val title = preferences.getString("title_$chatId", null)
+            if (!title.isNullOrBlank()) rename(chatId, title)
+            setPinned(chatId, preferences.getBoolean("pinned_$chatId", false))
+            setSummary(chatId, preferences.getString("summary_$chatId", "") ?: "")
+            setInstructions(chatId, preferences.getString("instructions_$chatId", "") ?: "")
         }
         preferences.edit().putBoolean("chat_store_migrated", true).apply()
     }
